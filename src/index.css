@@ -993,6 +993,23 @@ tr.is-sat .bar span {
   color: var(--fwd);
 }
 
+/* Étapes pas encore atteintes : on signale qu'il en reste sans dire combien. */
+.tick--more {
+  border-style: dashed;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+.tick--more:hover {
+  border-color: var(--bloch);
+  color: var(--bloch);
+}
+
+.unknown {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
 .tick.is-current {
   transform: scale(1.14);
   border-width: 2px;

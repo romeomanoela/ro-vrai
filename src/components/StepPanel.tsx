@@ -6,6 +6,8 @@ interface Props {
   steps: Step[]
   completeFlowValue: number
   maxFlow: number
+  /** indice de l'étape la plus avancée atteinte : rien au-delà n'est dévoilé */
+  seen: number
   onEdit: () => void
   onExport: () => void
 }
@@ -24,6 +26,12 @@ export function StepPanel(props: Props) {
 
   const blochSteps = steps.filter((s) => s.phase === 'bloch' && s.iteration > 0).length
   const fordSteps = steps.filter((s) => s.phase === 'ford').length
+
+  // On ne dévoile un résultat qu'une fois l'étape qui l'établit atteinte : avant,
+  // l'algorithme lui-même ne le connaît pas.
+  const blochEnd = steps.findIndex((s) => s.phase === 'bloch' && s.iteration === 0)
+  const saitComplet = blochEnd >= 0 && props.seen >= blochEnd
+  const saitMaximal = props.seen >= steps.length - 1
 
   return (
     <div class="panel">
@@ -168,21 +176,27 @@ export function StepPanel(props: Props) {
         <dl>
           <div>
             <dt>Chemins saturés (Bloch)</dt>
-            <dd>{blochSteps}</dd>
+            <dd>{saitComplet ? blochSteps : <span class="unknown">?</span>}</dd>
           </div>
           <div>
             <dt>Flot complet</dt>
-            <dd>{props.completeFlowValue}</dd>
+            <dd>{saitComplet ? props.completeFlowValue : <span class="unknown">?</span>}</dd>
           </div>
           <div>
             <dt>Chaînes améliorantes (F-F)</dt>
-            <dd>{fordSteps}</dd>
+            <dd>{saitMaximal ? fordSteps : <span class="unknown">?</span>}</dd>
           </div>
           <div>
             <dt>Flot maximal</dt>
-            <dd class="big">{props.maxFlow}</dd>
+            <dd class="big">{saitMaximal ? props.maxFlow : <span class="unknown">?</span>}</dd>
           </div>
         </dl>
+        {!saitMaximal && (
+          <p class="muted small">
+            Un résultat n'apparaît qu'une fois l'étape qui l'établit atteinte : tant que le
+            marquage n'a pas échoué, l'algorithme ne sait pas non plus où il s'arrête.
+          </p>
+        )}
       </div>
     </div>
   )

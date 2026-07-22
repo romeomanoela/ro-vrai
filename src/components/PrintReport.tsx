@@ -1,11 +1,13 @@
 import { GraphCanvas } from './GraphCanvas'
-import type { SolveResult } from '../lib/solver'
+import type { BlochSearch, FordSearch, SolveResult } from '../lib/solver'
 import type { ChainLink, Network, NodeId, Step } from '../lib/types'
 
 interface Props {
   net: Network
   netName: string
   solution: SolveResult
+  search: BlochSearch
+  fordSearch: FordSearch
 }
 
 const GRAPH = { w: 900, h: 470 }
@@ -15,7 +17,7 @@ const GRAPH = { w: 900, h: 470 }
  * dans la feuille `@media print`. Il contient l'intégralité des deux phases,
  * pas seulement l'étape affichée.
  */
-export function PrintReport({ net, netName, solution }: Props) {
+export function PrintReport({ net, netName, solution, search, fordSearch }: Props) {
   const { steps } = solution
   const label = (id: NodeId) => net.nodes.find((n) => n.id === id)?.label ?? id
   const arcOf = (id: string) => net.arcs.find((a) => a.id === id)!
@@ -57,6 +59,10 @@ export function PrintReport({ net, netName, solution }: Props) {
           </div>
           <div>
             {net.nodes.length} sommets · {net.arcs.length} arcs
+          </div>
+          <div>
+            Phase 1 en {search === 'dfs' ? 'profondeur' : 'largeur'} · phase 2{' '}
+            {fordSearch === 'cours' ? 'marquage du cours' : 'plus courte chaîne'}
           </div>
           <div>{new Date().toLocaleDateString('fr-FR')}</div>
         </div>
@@ -141,7 +147,9 @@ export function PrintReport({ net, netName, solution }: Props) {
           On repart du flot complet. La source reçoit la marque <b>+</b>. Depuis un sommet marqué
           i, un sommet j non marqué reçoit <b>+i</b> si l'arc (i, j) vérifie f &lt; c, et{' '}
           <b>−i</b> si l'arc (j, i) vérifie f &gt; 0 — ce dernier cas permet d'annuler du flot
-          déjà placé. Si le puits est marqué, on dispose d'une chaîne améliorante.
+          déjà placé. Si le puits est marqué, on dispose d'une chaîne améliorante. Le marquage
+          s'arrête dès que le puits est atteint : un sommet sans marque n'a pas été examiné, sauf
+          à la dernière itération où le marquage va jusqu'à épuisement et délimite la coupe.
         </p>
         {fordSteps.length === 0 ? (
           <p class="pr-note">

@@ -29,6 +29,8 @@ export function App() {
   const [solved, setSolved] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [playing, setPlaying] = useState(false)
+  /** étape la plus avancée atteinte : la frise ne dévoile rien au-delà */
+  const [maxSeen, setMaxSeen] = useState(0)
 
   const errors = useMemo(() => validate(net), [net])
   const solution = useMemo(
@@ -63,6 +65,7 @@ export function App() {
     if (errors.length) return
     setSolved(true)
     setCursor(0)
+    setMaxSeen(0)
     setSelection(null)
     setPlaying(true)
   }, [errors.length])
@@ -85,6 +88,10 @@ export function App() {
     })
     setSelection(null)
   }
+
+  useEffect(() => {
+    setMaxSeen((m) => Math.max(m, cursor))
+  }, [cursor])
 
   // lecture automatique
   useEffect(() => {
@@ -240,6 +247,7 @@ export function App() {
               steps={steps}
               completeFlowValue={solution.completeFlowValue}
               maxFlow={solution.maxFlow}
+              seen={maxSeen}
               onEdit={() => {
                 setSolved(false)
                 setPlaying(false)
@@ -349,7 +357,7 @@ export function App() {
           </div>
 
           <ol class="timeline">
-            {steps.map((s, i) => (
+            {steps.slice(0, maxSeen + 1).map((s, i) => (
               <li key={s.id}>
                 <button
                   class={`tick tick--${s.phase}${i === cursor ? ' is-current' : ''}${i < cursor ? ' is-done' : ''}`}
@@ -363,19 +371,41 @@ export function App() {
                 </button>
               </li>
             ))}
+            {maxSeen < steps.length - 1 && (
+              <li>
+                <button
+                  class="tick tick--more"
+                  title="Étapes non encore atteintes — cliquer pour tout dévoiler"
+                  onClick={() => {
+                    setPlaying(false)
+                    setMaxSeen(steps.length - 1)
+                  }}
+                >
+                  <span>…</span>
+                </button>
+              </li>
+            )}
           </ol>
 
           <div class="player__value">
             <span class="player__label">Valeur du flot</span>
             <strong>{step.value}</strong>
-            <span class="player__of">/ {solution.maxFlow}</span>
+            {maxSeen >= steps.length - 1 && (
+              <span class="player__of">/ {solution.maxFlow}</span>
+            )}
           </div>
         </footer>
       )}
       </div>
 
       {solution && (
-        <PrintReport net={net} netName={dirty ? `${netName} (modifié)` : netName} solution={solution} />
+        <PrintReport
+          net={net}
+          netName={dirty ? `${netName} (modifié)` : netName}
+          solution={solution}
+          search={search}
+          fordSearch={fordSearch}
+        />
       )}
     </>
   )

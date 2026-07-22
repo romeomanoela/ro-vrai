@@ -62,6 +62,7 @@ export function GraphCanvas(props: Props) {
     }
   }
   const cutArcs = new Set(step?.cut?.arcs ?? [])
+  const blockedArcs = new Set(step?.blocked ?? [])
   const cutSide = new Set(step?.cut?.S ?? [])
   const marks = step?.marks ?? null
   const showCut = step?.phase === 'done'
@@ -135,6 +136,7 @@ export function GraphCanvas(props: Props) {
     const classes = ['arc']
     if (f > 0 && f < arc.capacity) classes.push('arc--used')
     if (f >= arc.capacity) classes.push('arc--sat')
+    if (blockedArcs.has(arc.id)) classes.push('arc--blocked')
     if (showCut && cutArcs.has(arc.id)) classes.push('arc--cut')
     if (dir === 1) classes.push('arc--fwd')
     if (dir === -1) classes.push('arc--back')

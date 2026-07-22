@@ -61,7 +61,7 @@ export function PrintReport({ net, netName, solution, search, fordSearch }: Prop
             {net.nodes.length} sommets · {net.arcs.length} arcs
           </div>
           <div>
-            Phase 1 en {search === 'dfs' ? 'profondeur' : 'largeur'} · phase 2{' '}
+            Phase 1 {search === 'bloch' ? 'Bloch' : search === 'dfs' ? 'chemins en profondeur' : 'chemins en largeur'} · phase 2{' '}
             {fordSearch === 'cours' ? 'marquage du cours' : 'plus courte chaîne'}
           </div>
           <div>{new Date().toLocaleDateString('fr-FR')}</div>
@@ -86,10 +86,11 @@ export function PrintReport({ net, netName, solution, search, fordSearch }: Prop
       <section class="pr-section">
         <h2>Phase 1 — Recherche d'un flot complet (Manuel Bloch)</h2>
         <p class="pr-note">
-          On part du flot nul et on sature des chemins de {label(net.source!)} vers{' '}
-          {label(net.sink!)} en marche avant uniquement, sur des arcs non saturés. Aucun flot déjà
-          placé n'est remis en cause. L'algorithme s'arrête quand tout chemin comporte au moins un
-          arc saturé.
+          On pose φ(I,J) = 0, donc ρ(I,J) = C(I,J). À chaque étape on retient l'arc praticable
+          dont la capacité résiduelle strictement positive ρ(I₀,J₀) est la plus faible, on trace un
+          chemin élémentaire de {label(net.source!)} à {label(net.sink!)} passant par cet arc, et on
+          y fait passer ρ(I₀,J₀) : l'arc retenu est donc saturé exactement. Tout se fait en marche
+          avant, aucun flot déjà placé n'est remis en cause.
         </p>
         <table class="pr-table">
           <thead>

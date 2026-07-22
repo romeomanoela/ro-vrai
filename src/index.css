@@ -197,6 +197,18 @@ h2 {
   --w: 3;
 }
 
+/* Arc écarté par Bloch pour casser un circuit : il n'est pas saturé, il est
+   simplement retiré du jeu. */
+.arc--blocked {
+  --c: var(--muted);
+  --w: 2;
+  opacity: 0.4;
+}
+
+.arc--blocked .arc__line {
+  stroke-dasharray: 2 5;
+}
+
 .arc--cut {
   --c: var(--cut);
   --w: 3.4;

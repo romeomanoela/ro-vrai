@@ -66,4 +66,8 @@ export interface Step {
   marks: Record<NodeId, Mark> | null
   value: number
   cut: Cut | null
+  /** arcs bloqués par Bloch à l'issue de cette étape */
+  blocked: string[]
+  /** arc bloqué par cette étape précise, quand elle a mis un circuit en évidence */
+  blocage: string | null
 }

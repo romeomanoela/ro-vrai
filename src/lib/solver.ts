@@ -9,7 +9,7 @@ import type {
   Step,
 } from './types'
 
-export type BlochSearch = 'dfs' | 'bfs'
+export type BlochSearch = 'bloch' | 'dfs' | 'bfs'
 
 interface Adjacency {
   out: Map<NodeId, FlowArc[]>
@@ -87,7 +87,173 @@ function rebuild(prev: Map<NodeId, ChainLink>, sink: NodeId): ChainLink[] {
 // On ne progresse qu'en marche avant, sur des arcs non saturés. Aucun flot déjà
 // placé n'est remis en cause. Le flot obtenu est *complet* : tout chemin de s
 // vers t comporte au moins un arc saturé.
+//
+// Procédure du cours, avec ρ(I,J) = C(I,J) − φ(I,J) la capacité résiduelle :
+//   Initialisation : φ(I,J) = 0, donc ρ(I,J) = C(I,J).
+//   Étape courante :
+//     • choisir, parmi les arcs praticables, celui dont la capacité résiduelle
+//       strictement positive ρ(I₀,J₀) est la plus faible ;
+//     • déterminer un chemin simple passant par (I₀,J₀) :
+//         – s'il est élémentaire, faire passer ρ(I₀,J₀) sur tous ses arcs,
+//           ρ(I,J) ← ρ(I,J) − ρ(I₀,J₀) ;
+//         – sinon, bloquer l'arc de plus faible capacité du circuit mis en
+//           évidence.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** capacité résiduelle ρ(I,J) */
+const residuelle = (a: FlowArc, flow: FlowMap) => a.capacity - (flow[a.id] ?? 0)
+
+/** un arc est praticable s'il n'est pas bloqué et qu'il lui reste de la capacité */
+const estPraticable = (a: FlowArc, flow: FlowMap, blocked: Set<string>) =>
+  !blocked.has(a.id) && residuelle(a, flow) > 0
+
+/** sommets atteignables depuis `from` en n'empruntant que des arcs praticables */
+function atteignables(net: Network, flow: FlowMap, blocked: Set<string>, from: NodeId): Set<NodeId> {
+  const vus = new Set<NodeId>([from])
+  const file = [from]
+  while (file.length) {
+    const u = file.shift()!
+    for (const a of net.arcs)
+      if (a.from === u && !vus.has(a.to) && estPraticable(a, flow, blocked)) {
+        vus.add(a.to)
+        file.push(a.to)
+      }
+  }
+  return vus
+}
+
+/** sommets depuis lesquels on peut atteindre `to` */
+function coatteignables(net: Network, flow: FlowMap, blocked: Set<string>, to: NodeId): Set<NodeId> {
+  const vus = new Set<NodeId>([to])
+  const file = [to]
+  while (file.length) {
+    const u = file.shift()!
+    for (const a of net.arcs)
+      if (a.to === u && !vus.has(a.from) && estPraticable(a, flow, blocked)) {
+        vus.add(a.from)
+        file.push(a.from)
+      }
+  }
+  return vus
+}
+
+/** chemin élémentaire (sommets tous distincts) de `from` à `to`, arcs dans l'ordre du tableau */
+function cheminElementaire(
+  net: Network,
+  flow: FlowMap,
+  blocked: Set<string>,
+  from: NodeId,
+  to: NodeId,
+  interdits: Set<NodeId>,
+): ChainLink[] | null {
+  const vus = new Set<NodeId>([from])
+  const chemin: ChainLink[] = []
+  const explorer = (u: NodeId): boolean => {
+    if (u === to) return true
+    for (const a of net.arcs) {
+      if (a.from !== u || !estPraticable(a, flow, blocked)) continue
+      if (vus.has(a.to) || interdits.has(a.to)) continue
+      vus.add(a.to)
+      chemin.push({ arcId: a.id, dir: 1, prev: u, node: a.to })
+      if (explorer(a.to)) return true
+      chemin.pop()
+      vus.delete(a.to)
+    }
+    return false
+  }
+  return explorer(from) ? chemin : null
+}
+
+/**
+ * Chemin élémentaire de l'entrée à la sortie **passant par l'arc visé**.
+ *
+ * On ne se contente pas de coller « un chemin vers I₀ » et « un chemin depuis
+ * J₀ » : si ces deux morceaux se croisent, un autre choix du premier morceau
+ * peut très bien éviter le croisement. On explore donc avec retour arrière, en
+ * ne déclarant le circuit que si aucun chemin élémentaire n'existe — bloquer un
+ * arc alors qu'un chemin propre existe reviendrait à perdre de la capacité pour
+ * rien. `budget` borne l'exploration, exponentielle dans le pire cas.
+ */
+function cheminElementaireParArc(
+  net: Network,
+  flow: FlowMap,
+  blocked: Set<string>,
+  from: NodeId,
+  to: NodeId,
+  vise: FlowArc,
+  budget = 200000,
+): ChainLink[] | null {
+  const vus = new Set<NodeId>([from])
+  const chemin: ChainLink[] = []
+  let reste = budget
+  const explorer = (u: NodeId, pris: boolean): boolean => {
+    if (reste-- <= 0) return false
+    if (u === to) return pris
+    for (const a of net.arcs) {
+      if (a.from !== u || !estPraticable(a, flow, blocked)) continue
+      if (vus.has(a.to)) continue
+      vus.add(a.to)
+      chemin.push({ arcId: a.id, dir: 1, prev: u, node: a.to })
+      if (explorer(a.to, pris || a.id === vise.id)) return true
+      chemin.pop()
+      vus.delete(a.to)
+    }
+    return false
+  }
+  return explorer(from, false) ? chemin : null
+}
+
+/** premier circuit d'un chemin simple non élémentaire : le segment entre deux passages */
+function premierCircuit(depart: NodeId, chemin: ChainLink[]): ChainLink[] {
+  const sommets = [depart, ...chemin.map((l) => l.node)]
+  for (let i = 0; i < sommets.length; i++)
+    for (let j = i + 1; j < sommets.length; j++)
+      if (sommets[i] === sommets[j]) return chemin.slice(i, j)
+  return []
+}
+
+type EtapeBloch =
+  | { kind: 'fin' }
+  | { kind: 'saturation'; arc: FlowArc; chain: ChainLink[]; delta: number }
+  | { kind: 'blocage'; arc: FlowArc; chain: ChainLink[]; circuit: ChainLink[]; bloque: FlowArc }
+
+function etapeBloch(net: Network, flow: FlowMap, blocked: Set<string>): EtapeBloch {
+  const s = net.source!
+  const t = net.sink!
+  const depuisS = atteignables(net, flow, blocked, s)
+  const versT = coatteignables(net, flow, blocked, t)
+
+  // « arcs praticables » : ceux qui peuvent réellement servir, donc situés sur
+  // au moins un chemin de l'entrée à la sortie
+  const candidats = net.arcs.filter(
+    (a) => estPraticable(a, flow, blocked) && depuisS.has(a.from) && versT.has(a.to),
+  )
+  if (!candidats.length) return { kind: 'fin' }
+
+  // capacité résiduelle strictement positive la plus faible
+  let choisi = candidats[0]
+  for (const a of candidats)
+    if (residuelle(a, flow) < residuelle(choisi, flow)) choisi = a
+
+  // chemin élémentaire passant par (I₀, J₀) : on fait passer ρ(I₀, J₀)
+  const elementaire = cheminElementaireParArc(net, flow, blocked, s, t, choisi)
+  if (elementaire)
+    return { kind: 'saturation', arc: choisi, chain: elementaire, delta: residuelle(choisi, flow) }
+
+  // aucun n'existe : le chemin simple obtenu met un circuit en évidence
+  const p1 = cheminElementaire(net, flow, blocked, s, choisi.from, new Set())!
+  const lien: ChainLink = { arcId: choisi.id, dir: 1, prev: choisi.from, node: choisi.to }
+  const p2b = cheminElementaire(net, flow, blocked, choisi.to, t, new Set())!
+  const chain = [...p1, lien, ...p2b]
+  const circuit = premierCircuit(s, chain)
+  const index = new Map(net.arcs.map((a) => [a.id, a]))
+  let bloque = index.get(circuit[0].arcId)!
+  for (const l of circuit) {
+    const a = index.get(l.arcId)!
+    if (a.capacity < bloque.capacity) bloque = a
+  }
+  return { kind: 'blocage', arc: choisi, chain, circuit, bloque }
+}
 
 /** parcours en profondeur avec retour arrière, arcs suivis dans l'ordre de saisie */
 function forwardDfs(
@@ -290,7 +456,7 @@ export function validate(net: Network): string[] {
 
 export function solve(
   net: Network,
-  search: BlochSearch = 'dfs',
+  search: BlochSearch = 'bloch',
   fordSearch: FordSearch = 'cours',
 ): SolveResult {
   const errors = validate(net)
@@ -327,12 +493,78 @@ export function solve(
     marks: null,
     value: 0,
     cut: null,
+    blocked: [],
+    blocage: null,
   })
 
   // ── Phase 1 : flot complet (Bloch) ─────────────────────────────────────────
   let iteration = 0
-  const guard = net.arcs.length * net.nodes.length + 8
+  // chaque étape sature un arc ou en bloque un, définitivement : 2·|A| suffit
+  const guard = 2 * net.arcs.length + 8
+  const blocked = new Set<string>()
+
   while (iteration < guard) {
+    if (search === 'bloch') {
+      const etape = etapeBloch(net, flow, blocked)
+      if (etape.kind === 'fin') break
+      iteration++
+
+      if (etape.kind === 'blocage') {
+        blocked.add(etape.bloque.id)
+        steps.push({
+          id: id++,
+          phase: 'bloch',
+          iteration,
+          title: `Bloch — circuit détecté`,
+          lines: [
+            `Arc de plus faible capacité résiduelle : ${arcName(etape.arc.id)}, ρ = ${residuelle(etape.arc, flow)}.`,
+            `Le chemin simple qui l'emprunte, ${pathText(etape.chain)}, n'est pas élémentaire : il repasse par un sommet.`,
+            `Circuit mis en évidence : ${etape.circuit.map((l) => arcName(l.arcId)).join(', ')}.`,
+            `On bloque son arc de plus faible capacité, ${arcName(etape.bloque.id)} (capacité ${etape.bloque.capacity}), et on reprend.`,
+            `Valeur du flot inchangée : ${flowValue(net, flow)}`,
+          ],
+          flow,
+          chain: etape.chain,
+          delta: null,
+          marks: null,
+          value: flowValue(net, flow),
+          cut: null,
+          blocked: [...blocked],
+          blocage: etape.bloque.id,
+        })
+        continue
+      }
+
+      const before = flow
+      flow = applyChain(etape.chain, flow, etape.delta)
+      const satures = etape.chain
+        .filter((l) => isSaturated(arcIndex.get(l.arcId)!, flow))
+        .map((l) => arcName(l.arcId))
+      steps.push({
+        id: id++,
+        phase: 'bloch',
+        iteration,
+        title: `Bloch — chemin ${iteration}`,
+        lines: [
+          `Arc de plus faible capacité résiduelle strictement positive : ${arcName(etape.arc.id)}, ρ(I₀,J₀) = ${etape.delta}.`,
+          `Chemin élémentaire passant par cet arc : ${pathText(etape.chain)}`,
+          `On fait passer ρ(I₀,J₀) = ${etape.delta} sur ses ${etape.chain.length} arcs, et ρ ← ρ − ${etape.delta}.`,
+          `Arc(s) désormais saturé(s) : ${satures.join(', ')}.`,
+          `Valeur du flot : ${flowValue(net, before)} → ${flowValue(net, flow)}`,
+        ],
+        flow,
+        chain: etape.chain,
+        delta: etape.delta,
+        marks: null,
+        value: flowValue(net, flow),
+        cut: null,
+        blocked: [...blocked],
+        blocage: null,
+      })
+      continue
+    }
+
+    // variantes simplifiées : on choisit un chemin, puis on le sature par son goulot
     const chain = findForwardPath(net, adj, flow, search)
     if (!chain) break
     const delta = bottleneck(chain, arcIndex, flow)
@@ -363,6 +595,8 @@ export function solve(
       marks: null,
       value: flowValue(net, flow),
       cut: null,
+      blocked: [...blocked],
+      blocage: null,
     })
   }
 
@@ -374,7 +608,9 @@ export function solve(
     iteration: 0,
     title: 'Flot complet obtenu',
     lines: [
-      'Plus aucun chemin de la source au puits n\'est entièrement non saturé.',
+      blocked.size
+        ? `Plus aucun arc praticable ne subsiste sur un chemin de la source au puits (${blocked.size} arc(s) bloqué(s) : ${[...blocked].map(arcName).join(', ')}).`
+        : "Plus aucun chemin de la source au puits n'est entièrement non saturé.",
       `Le flot est donc complet, de valeur ${completeFlowValue}.`,
       saturatedArcs.length
         ? `Arcs saturés : ${saturatedArcs.map((a) => arcName(a.id)).join(', ')}.`
@@ -387,6 +623,8 @@ export function solve(
     marks: null,
     value: completeFlowValue,
     cut: null,
+    blocked: [...blocked],
+    blocage: null,
   })
 
   // ── Phase 2 : flot maximal (Ford-Fulkerson) ────────────────────────────────
@@ -437,6 +675,8 @@ export function solve(
       marks,
       value: flowValue(net, flow),
       cut: null,
+      blocked: [...blocked],
+      blocage: null,
     })
   }
 
@@ -473,6 +713,8 @@ export function solve(
     marks: interrupted ? null : lastMarks,
     value: maxFlow,
     cut,
+    blocked: [...blocked],
+    blocage: null,
   })
 
   return { steps, maxFlow, cut, completeFlowValue, interrupted }

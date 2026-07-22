@@ -23,7 +23,7 @@ export function App() {
   const [net, setNet] = useState<Network>(defaultNetwork)
   const [netName, setNetName] = useState(examples[0].name)
   const [dirty, setDirty] = useState(false)
-  const [search, setSearch] = useState<BlochSearch>('dfs')
+  const [search, setSearch] = useState<BlochSearch>('bloch')
   const [fordSearch, setFordSearch] = useState<FordSearch>('cours')
   const [selection, setSelection] = useState<Selection>(null)
   const [solved, setSolved] = useState(false)

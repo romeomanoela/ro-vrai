@@ -151,25 +151,33 @@ export function Inspector(props: Props) {
       </div>
 
       <div class="panel__section">
-        <h2>Phase 1 — recherche des chemins</h2>
+        <h2>Phase 1 — construction du flot complet</h2>
         <div class="row">
+          <button
+            class={props.search === 'bloch' ? 'chip chip--on' : 'chip'}
+            onClick={() => props.onSearch('bloch')}
+          >
+            Bloch (cours)
+          </button>
           <button
             class={props.search === 'dfs' ? 'chip chip--on' : 'chip'}
             onClick={() => props.onSearch('dfs')}
           >
-            Profondeur
+            Chemins, profondeur
           </button>
           <button
             class={props.search === 'bfs' ? 'chip chip--on' : 'chip'}
             onClick={() => props.onSearch('bfs')}
           >
-            Largeur
+            Chemins, largeur
           </button>
         </div>
         <p class="muted small">
-          En profondeur, on suit les arcs dans l'ordre du tableau, comme au tableau noir : le flot
-          complet est souvent en deçà du maximum, et la phase 2 a du travail. En largeur, on prend
-          le chemin le plus court, ce qui tombe plus souvent sur l'optimum dès la phase 1.
+          <b>Bloch</b> est la procédure de la fiche : on retient l'arc dont la capacité résiduelle
+          ρ(I₀,J₀) est la plus faible, on trace un chemin élémentaire qui l'emprunte et on y fait
+          passer ρ(I₀,J₀). Si aucun chemin élémentaire n'existe, le circuit mis en évidence voit
+          son arc le plus faible bloqué. Les deux autres modes sont la simplification courante —
+          on choisit un chemin puis on le sature par son goulot — utile pour comparer.
         </p>
       </div>
 

@@ -231,7 +231,7 @@ export function GraphCanvas(props: Props) {
               </text>
               {(isSource || isSink) && (
                 <text class="node__role" text-anchor="middle" y={NODE_R + 17}>
-                  {isSource ? 'source' : 'puits'}
+                  {isSource ? 'source' : 'destination'}
                 </text>
               )}
               {mark && (
